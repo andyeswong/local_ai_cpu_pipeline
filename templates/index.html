@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmolLM3 Node Workflow - CPU Multi-LLM Demo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        .node-card {
+            transition: all 0.3s ease;
+        }
+        .node-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .loading {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        .workflow-arrow {
+            border-left: 2px dashed #9CA3AF;
+            height: 30px;
+            margin-left: 50%;
+        }
+        /* Markdown styling for final output */
+        .markdown-content h1 { font-size: 1.5rem; font-weight: bold; margin-bottom: 0.5rem; }
+        .markdown-content h2 { font-size: 1.25rem; font-weight: bold; margin-bottom: 0.5rem; }
+        .markdown-content h3 { font-size: 1.1rem; font-weight: bold; margin-bottom: 0.5rem; }
+        .markdown-content p { margin-bottom: 0.5rem; }
+        .markdown-content ul, .markdown-content ol { margin-left: 1.5rem; margin-bottom: 0.5rem; }
+        .markdown-content li { margin-bottom: 0.25rem; }
+        .markdown-content code { background: #f3f4f6; padding: 0.125rem 0.25rem; border-radius: 0.25rem; font-size: 0.875rem; }
+        .markdown-content pre { background: #1f2937; color: #f9fafb; padding: 0.75rem; border-radius: 0.375rem; overflow-x: auto; margin-bottom: 0.5rem; }
+        .markdown-content pre code { background: transparent; padding: 0; color: inherit; }
+        .markdown-content blockquote { border-left: 3px solid #9ca3af; padding-left: 0.75rem; color: #6b7280; margin-bottom: 0.5rem; }
+        .markdown-content strong { font-weight: bold; }
+        .markdown-content em { font-style: italic; }
+        .markdown-content a { color: #3b82f6; text-decoration: underline; }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="text-center mb-6">
+            <h1 class="text-4xl font-bold text-gray-800 mb-2">🧠 SmolLM3 Node Workflow</h1>
+            <p class="text-gray-600">Multi-LLM Pipeline - Small Models, Big Ideas</p>
+            <div id="modelStatus" class="mt-2 inline-block px-3 py-1 rounded-full text-sm">
+                <span class="loading">Checking model status...</span>
+            </div>
+        </div>
+
+        <!-- Template Selection Page -->
+        <div id="templateSelectionPage" class="mb-6">
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <div class="text-center mb-6">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-2">📋 Choose a Workflow Template</h2>
+                    <p class="text-gray-600">Select a pre-configured template or start from scratch</p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6" id="templateGrid">
+                    <!-- Templates will be added here dynamically -->
+                </div>
+
+                <div class="text-center">
+                    <button onclick="startFromScratch()" class="bg-gray-600 hover:bg-gray-700 text-white px-6 py-3 rounded-lg font-semibold transition">
+                        🔧 Start from Scratch
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Workflow Section (hidden initially) -->
+        <div id="workflowSection" class="hidden">
+
+        <!-- Controls: Model Selection, Device, & Resources -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+            <!-- Model Selection -->
+            <div class="bg-white rounded-lg shadow-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                    <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"></path>
+                    </svg>
+                    Model Selection
+                </h3>
+                <div class="space-y-2">
+                    <select id="modelSelect" onchange="changeModel(this.value)"
+                        class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+                        <optgroup label="SmolLM3">
+                            <option value="smollm3-3b">SmolLM3-3B</option>
+                        </optgroup>
+                        <optgroup label="SmolLM2 (Recommended)">
+                            <option value="smollm2-135m">SmolLM2-135M (Fastest)</option>
+                            <option value="smollm2-360m" selected>SmolLM2-360M (Balanced)</option>
+                            <option value="smollm2-1.7b">SmolLM2-1.7B (Best Quality)</option>
+                        </optgroup>
+                        <optgroup label="SmolLM (v1)">
+                            <option value="smollm-135m">SmolLM-135M</option>
+                            <option value="smollm-360m">SmolLM-360M</option>
+                            <option value="smollm-1.7b">SmolLM-1.7B</option>
+                        </optgroup>
+                    </select>
+                    <div id="modelInfo" class="text-xs text-gray-500">
+                        <span id="currentModel" class="font-semibold">SmolLM2-360M</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Device Selection -->
+            <div class="bg-white rounded-lg shadow-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                    <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                    </svg>
+                    Device Selection
+                </h3>
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center space-x-4">
+                        <button id="cpuButton" onclick="changeDevice('cpu')"
+                            class="px-4 py-2 rounded-lg font-medium transition bg-blue-600 text-white">
+                            💻 CPU
+                        </button>
+                        <button id="gpuButton" onclick="changeDevice('cuda')"
+                            class="px-4 py-2 rounded-lg font-medium transition bg-gray-200 text-gray-700 hover:bg-gray-300">
+                            🎮 GPU
+                        </button>
+                    </div>
+                    <div id="deviceInfo" class="text-sm text-gray-600">
+                        <span id="currentDevice" class="font-semibold">CPU</span>
+                    </div>
+                </div>
+                <div id="gpuInfo" class="mt-2 text-xs text-gray-500 hidden"></div>
+            </div>
+
+            <!-- Resource Monitor -->
+            <div class="bg-white rounded-lg shadow-lg p-4">
+                <h3 class="text-lg font-semibold text-gray-800 mb-3 flex items-center">
+                    <svg class="h-5 w-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                    </svg>
+                    Resource Usage
+                </h3>
+                <div class="space-y-2">
+                    <div>
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-gray-600">CPU</span>
+                            <span id="cpuPercent" class="font-semibold">0%</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="cpuBar" class="bg-blue-500 h-2 rounded-full transition-all" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-gray-600">Memory</span>
+                            <span id="memoryInfo" class="font-semibold">0 GB / 0 GB</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="memoryBar" class="bg-green-500 h-2 rounded-full transition-all" style="width: 0%"></div>
+                        </div>
+                    </div>
+                    <div id="gpuMonitor" class="hidden">
+                        <div class="flex justify-between text-sm mb-1">
+                            <span class="text-gray-600">GPU</span>
+                            <span id="gpuPercent" class="font-semibold">0%</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2">
+                            <div id="gpuBar" class="bg-purple-500 h-2 rounded-full transition-all" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Container -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Left Panel - Node Configuration -->
+            <div class="lg:col-span-2 space-y-4">
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex justify-between items-center mb-4">
+                        <div class="flex items-center gap-3">
+                            <button onclick="backToTemplates()" class="text-gray-500 hover:text-gray-700 transition" title="Back to Templates">
+                                <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path>
+                                </svg>
+                            </button>
+                            <h2 class="text-2xl font-semibold text-gray-800">🔗 LLM Nodes</h2>
+                        </div>
+                        <button onclick="addNode()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg transition">
+                            + Add Node
+                        </button>
+                    </div>
+
+                    <div id="nodesContainer" class="space-y-4">
+                        <!-- Nodes will be added here dynamically -->
+                    </div>
+
+                    <div id="emptyState" class="text-center py-12 text-gray-400">
+                        <svg class="mx-auto h-12 w-12 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"></path>
+                        </svg>
+                        <p>No nodes yet. Click "Add Node" to get started!</p>
+                    </div>
+                </div>
+
+                <!-- Input Section -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-3">📝 Initial Input</h3>
+                    <textarea id="initialInput" rows="3"
+                        class="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                        placeholder="Enter your initial message that will be sent to the first node...">Tell me a short story about a robot.</textarea>
+
+                    <button onclick="executeWorkflow()"
+                        class="mt-4 w-full bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-semibold transition">
+                        ▶ Execute Workflow
+                    </button>
+                </div>
+            </div>
+
+            <!-- Right Panel - Results -->
+            <div class="lg:col-span-1">
+                <div class="bg-white rounded-lg shadow-lg p-6 sticky top-4">
+                    <h3 class="text-xl font-semibold text-gray-800 mb-3">📊 Results</h3>
+                    <div id="resultsContainer" class="space-y-3">
+                        <div class="text-center py-8 text-gray-400">
+                            <svg class="mx-auto h-10 w-10 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
+                            </svg>
+                            <p class="text-sm">Run workflow to see results</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        </div> <!-- End of workflowSection -->
+    </div>
+
+    <script>
+        let nodeCount = 0;
+        const nodes = [];
+
+        // Workflow Templates
+        const workflowTemplates = [
+            {
+                id: 'social-media',
+                name: '📱 Social Media Posts',
+                description: 'Generate engaging social media content with hashtags and emojis',
+                color: 'from-pink-500 to-rose-500',
+                initialInput: 'Create a post about launching a new AI product',
+                nodes: [
+                    {
+                        name: 'Content Creator',
+                        system_prompt: 'You are a social media content creator. Create an engaging, attention-grabbing post for the given topic. Include relevant emojis and keep it concise.',
+                        max_tokens: 150
+                    },
+                    {
+                        name: 'Hashtag Generator',
+                        system_prompt: 'You are a hashtag specialist. You will receive the original request and a social media post. Generate 5-10 relevant trending hashtags for the post.',
+                        max_tokens: 100
+                    },
+                    {
+                        name: 'Final Editor',
+                        system_prompt: 'You are a social media editor. You will receive the original request and hashtags. Combine everything into a final polished post ready to publish. You should respond with the final version in markdown format.',
+                        max_tokens: 200
+                    }
+                ]
+            },
+            {
+                id: 'blog-writer',
+                name: '✍️ Blog Post Writer',
+                description: 'Create structured blog posts with intro, body, and conclusion',
+                color: 'from-blue-500 to-cyan-500',
+                initialInput: 'Write a blog post about the benefits of meditation',
+                nodes: [
+                    {
+                        name: 'Outline Creator',
+                        system_prompt: 'You are a content strategist. Create a detailed outline for a blog post on the given topic. Include main sections and key points to cover.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Content Writer',
+                        system_prompt: 'You are a blog writer. You will receive the original topic and an outline. Write engaging content following the outline structure.',
+                        max_tokens: 300
+                    },
+                    {
+                        name: 'SEO Optimizer',
+                        system_prompt: 'You are an SEO specialist. You will receive the original topic and blog content. Add a compelling title, meta description, and suggest keywords. You should respond with the final version in markdown format.',
+                        max_tokens: 150
+                    }
+                ]
+            },
+            {
+                id: 'code-reviewer',
+                name: '💻 Code Review Pipeline',
+                description: 'Analyze code for bugs, improvements, and best practices',
+                color: 'from-green-500 to-emerald-500',
+                initialInput: 'Review this Python function:\n\ndef calc(x,y):\n  return x+y',
+                nodes: [
+                    {
+                        name: 'Bug Detector',
+                        system_prompt: 'You are a code reviewer focused on finding bugs. Analyze the code for potential bugs, edge cases, and errors. List any issues found.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Best Practices',
+                        system_prompt: 'You are a senior developer. You will receive the original code and bug analysis. Suggest improvements for code style, naming, and best practices.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Code Improver',
+                        system_prompt: 'You are a code refactoring expert. You will receive the original code and suggestions. Provide the improved version of the code with comments. You should respond with the final version in markdown format.',
+                        max_tokens: 250
+                    }
+                ]
+            },
+            {
+                id: 'translator',
+                name: '🌍 Content Translator',
+                description: 'Translate and localize content for different audiences',
+                color: 'from-purple-500 to-violet-500',
+                initialInput: 'Translate to Spanish: Hello! Welcome to our platform. We are excited to have you here.',
+                nodes: [
+                    {
+                        name: 'Translator',
+                        system_prompt: 'You are a professional translator. Translate the given text accurately while preserving the tone and meaning.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Cultural Adapter',
+                        system_prompt: 'You are a localization expert. You will receive the original text and translation. Adapt cultural references and idioms for the target audience.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Quality Checker',
+                        system_prompt: 'You are a translation reviewer. You will receive the original text and adapted translation. Check for accuracy and naturalness, provide the final version. You should respond with the final version in markdown format.',
+                        max_tokens: 200
+                    }
+                ]
+            },
+            {
+                id: 'story-critic',
+                name: '📖 Story with Critic',
+                description: 'Write creative stories with feedback and editing',
+                color: 'from-orange-500 to-amber-500',
+                initialInput: 'Tell me a short story about a robot learning to paint',
+                nodes: [
+                    {
+                        name: 'Storyteller',
+                        system_prompt: 'You are a creative storyteller. Take any input and create an imaginative short story with vivid descriptions and engaging narrative.',
+                        max_tokens: 250
+                    },
+                    {
+                        name: 'Critic',
+                        system_prompt: 'You are a literary critic. You will receive the original prompt and story. Analyze the story and provide constructive feedback on plot, characters, and style.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Editor',
+                        system_prompt: 'You are a story editor. You will receive the original prompt and feedback. Improve the story based on the feedback while keeping the creative essence. You should respond with the final version in markdown format.',
+                        max_tokens: 300
+                    }
+                ]
+            },
+            {
+                id: 'email-composer',
+                name: '📧 Email Composer',
+                description: 'Draft professional emails with proper tone and structure',
+                color: 'from-indigo-500 to-blue-500',
+                initialInput: 'Write an email to request a meeting with a potential client about our new software solution',
+                nodes: [
+                    {
+                        name: 'Draft Writer',
+                        system_prompt: 'You are a professional email writer. Write a clear, well-structured email draft for the given purpose. Include subject line, greeting, body, and closing.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Tone Adjuster',
+                        system_prompt: 'You are a communication specialist. You will receive the original request and email draft. Adjust the tone to be professional yet friendly and persuasive.',
+                        max_tokens: 200
+                    },
+                    {
+                        name: 'Final Polish',
+                        system_prompt: 'You are an editor. You will receive the original request and adjusted email. Polish grammar, add a compelling call-to-action, and finalize the email. You should respond with the final version in markdown format.',
+                        max_tokens: 200
+                    }
+                ]
+            }
+        ];
+
+        // Render template cards
+        function renderTemplates() {
+            const templateGrid = document.getElementById('templateGrid');
+            templateGrid.innerHTML = '';
+
+            workflowTemplates.forEach(template => {
+                const card = document.createElement('div');
+                card.className = `cursor-pointer transform hover:scale-105 transition-all duration-200`;
+                card.onclick = () => loadTemplate(template.id);
+                card.innerHTML = `
+                    <div class="bg-gradient-to-br ${template.color} rounded-lg p-4 text-white h-full">
+                        <h3 class="text-lg font-bold mb-2">${template.name}</h3>
+                        <p class="text-sm opacity-90 mb-3">${template.description}</p>
+                        <div class="text-xs opacity-75">${template.nodes.length} nodes</div>
+                    </div>
+                `;
+                templateGrid.appendChild(card);
+            });
+        }
+
+        // Load a template
+        function loadTemplate(templateId) {
+            const template = workflowTemplates.find(t => t.id === templateId);
+            if (!template) return;
+
+            // Reset nodes
+            nodeCount = 0;
+            nodes.length = 0;
+            document.getElementById('nodesContainer').innerHTML = '';
+            document.getElementById('emptyState').style.display = 'none';
+
+            // Set initial input
+            document.getElementById('initialInput').value = template.initialInput;
+
+            // Add nodes from template
+            template.nodes.forEach((nodeConfig, index) => {
+                addNodeWithConfig(nodeConfig);
+            });
+
+            // Show workflow section
+            showWorkflowSection();
+        }
+
+        // Add node with specific configuration
+        function addNodeWithConfig(config) {
+            nodeCount++;
+            const nodeId = `node-${nodeCount}`;
+
+            const nodeData = {
+                id: nodeId,
+                name: config.name || `Node ${nodeCount}`,
+                system_prompt: config.system_prompt || '',
+                max_tokens: config.max_tokens || 100
+            };
+            nodes.push(nodeData);
+
+            const nodesContainer = document.getElementById('nodesContainer');
+
+            // Add workflow arrow if not first node
+            if (nodeCount > 1) {
+                const arrow = document.createElement('div');
+                arrow.className = 'workflow-arrow';
+                arrow.innerHTML = '<div class="text-center text-gray-500 text-sm -mt-2">↓</div>';
+                nodesContainer.appendChild(arrow);
+            }
+
+            const nodeCard = document.createElement('div');
+            nodeCard.id = nodeId;
+            nodeCard.className = 'node-card bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-purple-200 rounded-lg p-4';
+            nodeCard.innerHTML = `
+                <div class="flex justify-between items-center mb-3">
+                    <input type="text" value="${nodeData.name}"
+                        onchange="updateNodeName('${nodeId}', this.value)"
+                        class="text-lg font-semibold bg-transparent border-b border-purple-300 focus:border-purple-500 outline-none px-1">
+                    <button onclick="removeNode('${nodeId}')" class="text-red-500 hover:text-red-700 transition">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <label class="block text-sm font-medium text-gray-700 mb-1">System Prompt:</label>
+                <textarea onchange="updateNodePrompt('${nodeId}', this.value)"
+                    rows="3"
+                    class="w-full border border-purple-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    placeholder="Define the behavior of this LLM node...">${nodeData.system_prompt}</textarea>
+
+                <div class="mt-3">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Max Tokens:</label>
+                    <input type="number" value="${nodeData.max_tokens}" min="10" max="500"
+                        onchange="updateNodeMaxTokens('${nodeId}', this.value)"
+                        class="w-full border border-purple-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                </div>
+            `;
+
+            nodesContainer.appendChild(nodeCard);
+        }
+
+        // Start from scratch
+        function startFromScratch() {
+            // Reset nodes
+            nodeCount = 0;
+            nodes.length = 0;
+            document.getElementById('nodesContainer').innerHTML = '';
+            document.getElementById('emptyState').style.display = 'block';
+            document.getElementById('initialInput').value = 'Tell me a short story about a robot.';
+
+            showWorkflowSection();
+        }
+
+        // Show workflow section and hide template selection
+        function showWorkflowSection() {
+            document.getElementById('templateSelectionPage').classList.add('hidden');
+            document.getElementById('workflowSection').classList.remove('hidden');
+        }
+
+        // Back to template selection
+        function backToTemplates() {
+            document.getElementById('workflowSection').classList.add('hidden');
+            document.getElementById('templateSelectionPage').classList.remove('hidden');
+        }
+
+        // Check model status on load
+        async function checkModelStatus() {
+            try {
+                const response = await fetch('/api/model_status');
+                const data = await response.json();
+                const statusDiv = document.getElementById('modelStatus');
+                if (data.loaded) {
+                    const modelDisplayName = formatModelName(data.model_name);
+                    statusDiv.innerHTML = `<span class="text-green-600">✓ ${modelDisplayName} on ${data.device.toUpperCase()}</span>`;
+                    statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-green-100';
+
+                    // Update model selector
+                    document.getElementById('modelSelect').value = data.model_name;
+                    document.getElementById('currentModel').textContent = modelDisplayName;
+
+                    // Update device buttons
+                    updateDeviceButtons(data.device);
+
+                    // Show GPU info if available
+                    if (data.gpu_available) {
+                        document.getElementById('gpuInfo').innerHTML = `GPU Available: ${data.gpu_name}`;
+                        document.getElementById('gpuInfo').classList.remove('hidden');
+                        document.getElementById('gpuButton').disabled = false;
+                    } else {
+                        document.getElementById('gpuButton').disabled = true;
+                        document.getElementById('gpuButton').classList.add('opacity-50', 'cursor-not-allowed');
+                    }
+                } else {
+                    statusDiv.innerHTML = '<span class="text-red-600">✗ Model Not Loaded</span>';
+                    statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-red-100';
+                }
+            } catch (error) {
+                console.error('Error checking model status:', error);
+            }
+        }
+
+        function formatModelName(modelName) {
+            // Convert "smollm3-360m" to "SmolLM3-360M"
+            return modelName.replace('smollm', 'SmolLM').replace(/([a-z])(\d)/i, '$1-$2').toUpperCase()
+                .replace('SMOLLM', 'SmolLM').replace('-B', 'B');
+        }
+
+        function updateDeviceButtons(device) {
+            const cpuButton = document.getElementById('cpuButton');
+            const gpuButton = document.getElementById('gpuButton');
+            const currentDeviceSpan = document.getElementById('currentDevice');
+
+            if (device === 'cpu') {
+                cpuButton.className = 'px-4 py-2 rounded-lg font-medium transition bg-blue-600 text-white';
+                gpuButton.className = 'px-4 py-2 rounded-lg font-medium transition bg-gray-200 text-gray-700 hover:bg-gray-300';
+                currentDeviceSpan.textContent = 'CPU';
+            } else if (device === 'cuda') {
+                cpuButton.className = 'px-4 py-2 rounded-lg font-medium transition bg-gray-200 text-gray-700 hover:bg-gray-300';
+                gpuButton.className = 'px-4 py-2 rounded-lg font-medium transition bg-purple-600 text-white';
+                currentDeviceSpan.textContent = 'GPU';
+                document.getElementById('gpuMonitor').classList.remove('hidden');
+            }
+        }
+
+        async function changeDevice(device) {
+            const statusDiv = document.getElementById('modelStatus');
+            statusDiv.innerHTML = '<span class="loading text-yellow-600">Switching device...</span>';
+            statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-yellow-100';
+
+            try {
+                const response = await fetch('/api/change_device', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ device: device })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    statusDiv.innerHTML = `<span class="text-green-600">✓ Model on ${data.device.toUpperCase()}</span>`;
+                    statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-green-100';
+                    updateDeviceButtons(data.device);
+
+                    // Show/hide GPU monitor
+                    if (data.device === 'cuda') {
+                        document.getElementById('gpuMonitor').classList.remove('hidden');
+                    } else {
+                        document.getElementById('gpuMonitor').classList.add('hidden');
+                    }
+                } else {
+                    statusDiv.innerHTML = `<span class="text-red-600">✗ Error: ${data.error}</span>`;
+                    statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-red-100';
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `<span class="text-red-600">✗ Error switching device</span>`;
+                statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-red-100';
+                console.error('Error changing device:', error);
+            }
+        }
+
+        async function changeModel(modelName) {
+            const statusDiv = document.getElementById('modelStatus');
+            const modelDisplayName = formatModelName(modelName);
+            statusDiv.innerHTML = `<span class="loading text-yellow-600">Loading ${modelDisplayName}...</span>`;
+            statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-yellow-100';
+
+            try {
+                const response = await fetch('/api/change_model', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ model_name: modelName })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    const displayName = formatModelName(data.model_name);
+                    statusDiv.innerHTML = `<span class="text-green-600">✓ ${displayName} on ${data.device.toUpperCase()}</span>`;
+                    statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-green-100';
+                    document.getElementById('currentModel').textContent = displayName;
+                } else {
+                    statusDiv.innerHTML = `<span class="text-red-600">✗ Error: ${data.error}</span>`;
+                    statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-red-100';
+                    // Revert dropdown to previous value
+                    checkModelStatus();
+                }
+            } catch (error) {
+                statusDiv.innerHTML = `<span class="text-red-600">✗ Error loading model</span>`;
+                statusDiv.className = 'mt-2 inline-block px-3 py-1 rounded-full text-sm bg-red-100';
+                console.error('Error changing model:', error);
+                // Revert dropdown to previous value
+                checkModelStatus();
+            }
+        }
+
+        async function updateResourceUsage() {
+            try {
+                const response = await fetch('/api/resources');
+                const data = await response.json();
+
+                // Update CPU
+                document.getElementById('cpuPercent').textContent = `${data.cpu.percent.toFixed(1)}%`;
+                document.getElementById('cpuBar').style.width = `${data.cpu.percent}%`;
+
+                // Update Memory
+                document.getElementById('memoryInfo').textContent = `${data.memory.used_gb} GB / ${data.memory.total_gb} GB`;
+                document.getElementById('memoryBar').style.width = `${data.memory.percent}%`;
+
+                // Update GPU if available
+                if (data.gpu && data.gpu.length > 0) {
+                    const gpu = data.gpu[0];
+                    document.getElementById('gpuPercent').textContent = `${gpu.memory_percent.toFixed(1)}% (${gpu.memory_used} MB)`;
+                    document.getElementById('gpuBar').style.width = `${gpu.memory_percent}%`;
+                }
+            } catch (error) {
+                console.error('Error fetching resource usage:', error);
+            }
+        }
+
+        function addNode() {
+            nodeCount++;
+            const nodeId = `node-${nodeCount}`;
+
+            const nodeData = {
+                id: nodeId,
+                name: `Node ${nodeCount}`,
+                system_prompt: '',
+                max_tokens: 100
+            };
+            nodes.push(nodeData);
+
+            const nodesContainer = document.getElementById('nodesContainer');
+            const emptyState = document.getElementById('emptyState');
+            emptyState.style.display = 'none';
+
+            // Add workflow arrow if not first node
+            if (nodeCount > 1) {
+                const arrow = document.createElement('div');
+                arrow.className = 'workflow-arrow';
+                arrow.innerHTML = '<div class="text-center text-gray-500 text-sm -mt-2">↓</div>';
+                nodesContainer.appendChild(arrow);
+            }
+
+            const nodeCard = document.createElement('div');
+            nodeCard.id = nodeId;
+            nodeCard.className = 'node-card bg-gradient-to-br from-purple-50 to-pink-50 border-2 border-purple-200 rounded-lg p-4';
+            nodeCard.innerHTML = `
+                <div class="flex justify-between items-center mb-3">
+                    <input type="text" value="Node ${nodeCount}"
+                        onchange="updateNodeName('${nodeId}', this.value)"
+                        class="text-lg font-semibold bg-transparent border-b border-purple-300 focus:border-purple-500 outline-none px-1">
+                    <button onclick="removeNode('${nodeId}')" class="text-red-500 hover:text-red-700 transition">
+                        <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <label class="block text-sm font-medium text-gray-700 mb-1">System Prompt:</label>
+                <textarea onchange="updateNodePrompt('${nodeId}', this.value)"
+                    rows="3"
+                    class="w-full border border-purple-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                    placeholder="Define the behavior of this LLM node...">You are a helpful assistant.</textarea>
+
+                <div class="mt-3">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Max Tokens:</label>
+                    <input type="number" value="100" min="10" max="500"
+                        onchange="updateNodeMaxTokens('${nodeId}', this.value)"
+                        class="w-full border border-purple-300 rounded-lg p-2 text-sm focus:ring-2 focus:ring-purple-500 focus:border-transparent">
+                </div>
+            `;
+
+            nodesContainer.appendChild(nodeCard);
+        }
+
+        function removeNode(nodeId) {
+            const nodeElement = document.getElementById(nodeId);
+            const arrow = nodeElement.previousElementSibling;
+
+            // Remove arrow if it exists
+            if (arrow && arrow.className === 'workflow-arrow') {
+                arrow.remove();
+            }
+
+            nodeElement.remove();
+
+            const index = nodes.findIndex(n => n.id === nodeId);
+            if (index > -1) {
+                nodes.splice(index, 1);
+            }
+
+            if (nodes.length === 0) {
+                document.getElementById('emptyState').style.display = 'block';
+            }
+        }
+
+        function updateNodeName(nodeId, name) {
+            const node = nodes.find(n => n.id === nodeId);
+            if (node) node.name = name;
+        }
+
+        function updateNodePrompt(nodeId, prompt) {
+            const node = nodes.find(n => n.id === nodeId);
+            if (node) node.system_prompt = prompt;
+        }
+
+        function updateNodeMaxTokens(nodeId, maxTokens) {
+            const node = nodes.find(n => n.id === nodeId);
+            if (node) node.max_tokens = parseInt(maxTokens);
+        }
+
+        async function executeWorkflow() {
+            if (nodes.length === 0) {
+                alert('Please add at least one node!');
+                return;
+            }
+
+            const initialInput = document.getElementById('initialInput').value;
+            if (!initialInput.trim()) {
+                alert('Please enter an initial input!');
+                return;
+            }
+
+            const resultsContainer = document.getElementById('resultsContainer');
+            resultsContainer.innerHTML = '<div class="text-center py-4"><div class="loading text-indigo-600">Initializing workflow...</div></div>';
+
+            try {
+                const response = await fetch('/api/execute_workflow_stream', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        nodes: nodes,
+                        initial_input: initialInput
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let originalPrompt = '';
+                const nodeResults = new Map();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n');
+                    buffer = lines.pop(); // Keep incomplete line in buffer
+
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const data = JSON.parse(line.slice(6));
+
+                            if (data.type === 'start') {
+                                originalPrompt = data.original_prompt;
+                                initializeResultsDisplay(originalPrompt, data.total_nodes);
+                            } else if (data.type === 'node_start') {
+                                updateNodeStatus(data.node_id, data.node_name, data.index, 'processing');
+                            } else if (data.type === 'node_complete') {
+                                nodeResults.set(data.index, data);
+                                updateNodeStatus(data.node_id, data.node_name, data.index, 'complete', data);
+                            } else if (data.type === 'complete') {
+                                displayFinalOutput(data.final_output);
+                            } else if (data.type === 'error') {
+                                resultsContainer.innerHTML = `<div class="text-red-600 p-3 bg-red-50 rounded">Error: ${data.error}</div>`;
+                            }
+                        }
+                    }
+                }
+            } catch (error) {
+                resultsContainer.innerHTML = `<div class="text-red-600 p-3 bg-red-50 rounded">Error: ${error.message}</div>`;
+            }
+        }
+
+        function initializeResultsDisplay(originalPrompt, totalNodes) {
+            const resultsContainer = document.getElementById('resultsContainer');
+            resultsContainer.innerHTML = '';
+
+            // Show original prompt
+            const originalPromptCard = document.createElement('div');
+            originalPromptCard.className = 'mb-3 bg-blue-50 border-2 border-blue-400 p-3 rounded-lg';
+            originalPromptCard.innerHTML = `
+                <div class="font-semibold text-blue-700 text-xs mb-1">📌 Original User Prompt:</div>
+                <div class="text-sm text-gray-800">${originalPrompt}</div>
+            `;
+            resultsContainer.appendChild(originalPromptCard);
+
+            // Create placeholder cards for each node
+            for (let i = 0; i < totalNodes; i++) {
+                if (i > 0) {
+                    const arrow = document.createElement('div');
+                    arrow.className = 'text-center text-gray-400 text-xs my-1';
+                    arrow.textContent = '↓';
+                    resultsContainer.appendChild(arrow);
+                }
+
+                const placeholder = document.createElement('div');
+                placeholder.id = `node-result-${i}`;
+                placeholder.className = 'border-l-4 border-gray-300 bg-gray-100 p-3 rounded opacity-50';
+                placeholder.innerHTML = `
+                    <div class="font-semibold text-sm text-gray-500">Node ${i + 1}</div>
+                    <div class="text-xs text-gray-400 mt-2">Waiting...</div>
+                `;
+                resultsContainer.appendChild(placeholder);
+            }
+        }
+
+        function updateNodeStatus(nodeId, nodeName, index, status, data = null) {
+            const nodeCard = document.getElementById(`node-result-${index}`);
+            if (!nodeCard) return;
+
+            if (status === 'processing') {
+                nodeCard.className = 'border-l-4 border-yellow-500 bg-yellow-50 p-3 rounded';
+                nodeCard.innerHTML = `
+                    <div class="font-semibold text-sm text-gray-700 mb-2">${nodeName}</div>
+                    <div class="flex items-center text-yellow-700">
+                        <svg class="animate-spin h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span class="text-sm">Processing...</span>
+                    </div>
+                `;
+            } else if (status === 'complete' && data) {
+                nodeCard.className = 'border-l-4 border-indigo-500 bg-gray-50 p-3 rounded opacity-100';
+
+                let inputDisplay = '';
+                if (data.is_first_node) {
+                    inputDisplay = `
+                        <div class="text-xs text-gray-600 mb-2">
+                            <strong>Input:</strong> ${data.input.substring(0, 60)}${data.input.length > 60 ? '...' : ''}
+                        </div>
+                    `;
+                } else {
+                    try {
+                        const contextData = JSON.parse(data.input);
+                        inputDisplay = `
+                            <div class="text-xs text-gray-600 mb-2 bg-yellow-50 p-2 rounded border border-yellow-200">
+                                <div class="mb-1"><strong>📋 Original:</strong> ${contextData.user_original_prompt.substring(0, 40)}${contextData.user_original_prompt.length > 40 ? '...' : ''}</div>
+                                <div><strong>⬅️ Previous:</strong> ${contextData.prev_model_context.substring(0, 40)}${contextData.prev_model_context.length > 40 ? '...' : ''}</div>
+                            </div>
+                        `;
+                    } catch (e) {
+                        inputDisplay = `
+                            <div class="text-xs text-gray-600 mb-2">
+                                <strong>Input:</strong> ${data.input.substring(0, 60)}${data.input.length > 60 ? '...' : ''}
+                            </div>
+                        `;
+                    }
+                }
+
+                nodeCard.innerHTML = `
+                    <div class="font-semibold text-sm text-gray-700 mb-1 flex items-center justify-between">
+                        <div class="flex items-center">
+                            <span class="text-green-500 mr-2">✓</span> ${nodeName}
+                        </div>
+                        <span class="text-xs text-gray-500 bg-gray-200 px-2 py-1 rounded">⏱️ ${data.response_time}s</span>
+                    </div>
+                    ${inputDisplay}
+                    <div class="text-sm text-gray-800 bg-white p-2 rounded">
+                        <strong>Output:</strong><br>${data.output}
+                    </div>
+                `;
+            }
+        }
+
+        function displayFinalOutput(finalOutput) {
+            const resultsContainer = document.getElementById('resultsContainer');
+
+            // Render markdown
+            const renderedMarkdown = marked.parse(finalOutput);
+
+            const finalCard = document.createElement('div');
+            finalCard.className = 'mt-4 bg-green-50 border-2 border-green-500 p-3 rounded-lg animate-pulse';
+            finalCard.innerHTML = `
+                <div class="font-semibold text-green-700 mb-2">✅ Final Output:</div>
+                <div class="text-gray-800 markdown-content">${renderedMarkdown}</div>
+            `;
+            resultsContainer.appendChild(finalCard);
+
+            // Remove pulse animation after 2 seconds
+            setTimeout(() => {
+                finalCard.classList.remove('animate-pulse');
+            }, 2000);
+        }
+
+        // Initialize
+        window.onload = function() {
+            checkModelStatus();
+            renderTemplates();
+
+            // Start resource monitoring (update every 2 seconds)
+            updateResourceUsage();
+            setInterval(updateResourceUsage, 2000);
+        };
+    </script>
+</body>
+</html>
